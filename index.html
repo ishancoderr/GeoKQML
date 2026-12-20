@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GeoKQML — Multi-Agent Retrieval of Missing Geospatial Data</title>
+  <meta name="description" content="A KQML-based two-agent system that retrieves missing geospatial and demographic data about the German federal states, evaluated across four LLMs.">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <header class="hero">
+    <div class="wrap">
+      <p class="eyebrow">Master's thesis project</p>
+      <h1>GeoKQML</h1>
+      <p class="lead">A multi-agent system for retrieving missing geospatial data. Two agents, each holding part of the German federal states' data, answer questions in natural language and ask each other over <abbr title="Knowledge Query and Manipulation Language">KQML</abbr> for whatever they lack.</p>
+      <nav class="links">
+        <a href="#system">System</a>
+        <a href="#how">How a question is answered</a>
+        <a href="#results">Results</a>
+        <a href="#repos">Repositories</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section id="problem">
+      <h2>The problem</h2>
+      <p>Geospatial data is rarely held in one place. One source has the polygons, another the population figures; one covers 1990–2004, another the years after. This project asks whether LLM-driven agents, each with its own PostGIS database, can find the gaps in their own data and fill them by talking to a peer agent in a standard agent communication language.</p>
+      <div class="stats">
+        <div><strong>2</strong><span>agents, each with a private PostGIS database</span></div>
+        <div><strong>16</strong><span>German federal states, with polygons</span></div>
+        <div><strong>1,782</strong><span>cities as points</span></div>
+        <div><strong>4</strong><span>LLMs compared</span></div>
+      </div>
+    </section>
+
+    <section id="system">
+      <h2>System</h2>
+      <p>Each agent can reach only its own database. Agent-001 cannot even resolve Agent-002's database host. What one agent lacks it can only get by asking the other over KQML.</p>
+<pre class="diagram">browser ──HTTPS──► Workbench (Angular + Caddy reverse proxy)
+                     ├─ /api/agent1 ─► Agent-001 :8000 ──┐
+                     ├─ /api/agent2 ─► Agent-002 :8001 ◄─┘  KQML ask / tell
+                     └─ /api/eval   ─► Evaluator :8002
+
+   Agent-001 ──► db1 (agent_1_db)        Agent-002 ──► db2 (agent_2_db)
+   both agents ──► LLM: GPT-4o mini · Claude Haiku 5.5 · Qwen3-8B (± QLoRA)</pre>
+      <div class="grid">
+        <article><h3>Agents</h3><p>FastAPI services that parse a question, plan retrieval, detect gaps in their own data, query the peer over KQML and merge the answers.</p></article>
+        <article><h3>Databases</h3><p>PostGIS 18. Deliberate gaps: Berlin's polygon and six city points are missing from Agent-001, and demographic years are split between the two.</p></article>
+        <article><h3>Workbench</h3><p>Angular app to ask questions, watch the KQML messages, view results on a Leaflet map and run benchmark sessions.</p></article>
+        <article><h3>Fine-tuned model</h3><p>Qwen3-8B fine-tuned with QLoRA on 1,016 examples for classification, parameter extraction and PostGIS SQL generation.</p></article>
+      </div>
+    </section>
+
+    <section id="how">
+      <h2>How a question is answered</h2>
+      <ol class="steps">
+        <li><b>Classify</b> the question into one of 8 types: direct lookup, geometry lookup, spatial operation, adjacency, direction, distance, buffer, or unrelated.</li>
+        <li><b>Extract</b> its parameters: places, years, attributes, spatial relationship.</li>
+        <li><b>Generate SQL</b> for each retrieval step and run it on the agent's own database.</li>
+        <li><b>Detect gaps</b>. Missing geometries or years become a KQML <code>ask</code> to the peer agent.</li>
+        <li><b>Merge</b> the peer's <code>tell</code> with local results and validate the geometry.</li>
+      </ol>
+    </section>
+
+    <section id="results">
+      <h2>Results</h2>
+      <p>Every model answered more than 93% of questions correctly. The two hosted models were about twice as fast as the self-hosted Qwen3-8B. Talking to the peer agent accounts for about 13–14% of tokens for every model.</p>
+      <figure>
+        <img src="assets/figures/manual_correctness.png" alt="Manual correctness: GPT-4o mini 93.1%, Claude Haiku 5.5 97.5%, Qwen3-8B 96.5%, Qwen3-8B with QLoRA 96.5% correct." loading="lazy">
+        <figcaption>Manual correctness check: Claude Haiku 5.5 97.5%, both Qwen3-8B variants 96.5%, GPT-4o mini 93.1%.</figcaption>
+      </figure>
+      <div class="figs">
+        <figure>
+          <img src="assets/figures/time_by_model.png" alt="Mean response time per question: GPT-4o mini 9.5 s, Claude Haiku 5.5 9.1 s, Qwen3-8B 17.6 s, Qwen3-8B with QLoRA 19.6 s." loading="lazy">
+          <figcaption>Mean response time per question, split by stage.</figcaption>
+        </figure>
+        <figure>
+          <img src="assets/figures/tokens_by_model.png" alt="Mean tokens per question: GPT-4o mini 6,345, Claude Haiku 5.5 10,093, Qwen3-8B 6,072, Qwen3-8B with QLoRA 6,103." loading="lazy">
+          <figcaption>Mean tokens per question: input, output and peer-agent (KQML) share.</figcaption>
+        </figure>
+      </div>
+      <figure>
+        <img src="assets/figures/overview_symmetry_jaccard.png" alt="3D bar chart of symmetry disagreement per question and model; only a few questions disagree." loading="lazy">
+        <figcaption>Symmetry: does the same question give the same answer when asked to the other agent? Disagreement (1 − Jaccard) appears on only a few questions.</figcaption>
+      </figure>
+    </section>
+
+    <section id="repos">
+      <h2>Repositories</h2>
+      <ul class="repos">
+        <li><a href="https://github.com/ishancoderr/Agent-001">Agent-001</a> First agent and the evaluator</li>
+        <li><a href="https://github.com/ishancoderr/Agent-002">Agent-002</a> Peer agent</li>
+        <li><a href="https://github.com/ishancoderr/GeoQuery-Agent-Workbench">GeoQuery-Agent-Workbench</a> Angular UI</li>
+        <li><a href="https://github.com/ishancoderr/Dockerize-PostgreSQL-DB1">Dockerize-PostgreSQL-DB1</a> Agent-001's database</li>
+        <li><a href="https://github.com/ishancoderr/Dockerize-PostgreSQL-DB2">Dockerize-PostgreSQL-DB2</a> Agent-002's database</li>
+        <li><a href="https://github.com/ishancoderr/kqml-geo-qwen3-qlora">kqml-geo-qwen3-qlora</a> QLoRA fine-tuning of Qwen3-8B</li>
+        <li><a href="https://github.com/ishancoderr/germany-demographics-births-marriages">germany-demographics-births-marriages</a> Source data</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="wrap">
+    <p>GeoKQML · Master's thesis project · <a href="https://github.com/ishancoderr/GeoKQML">Source on GitHub</a> · MIT License</p>
+  </footer>
+</body>
+</html>
