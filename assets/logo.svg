@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="GeoKQML logo">
+  <title>GeoKQML</title>
+  <rect width="64" height="64" rx="14" fill="#14332c"/>
+  <!-- globe: the geospatial data -->
+  <g fill="none" stroke="#9fe0c9" stroke-width="3" stroke-linecap="round">
+    <circle cx="32" cy="38" r="17"/>
+    <ellipse cx="32" cy="38" rx="7" ry="17"/>
+    <path d="M15 38h34"/>
+  </g>
+  <!-- KQML message from one agent to the other -->
+  <path d="M16.0 29.0 Q32.0 -1.0 47.3 27.7" fill="none" stroke="#f2b544" stroke-width="3" stroke-linecap="round"/>
+  <path d="M47.8 20.7 L47.3 27.7 L41.2 24.2" fill="none" stroke="#f2b544" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- the two agents -->
+  <circle cx="13" cy="33" r="6" fill="#f2b544" stroke="#14332c" stroke-width="2.5"/>
+  <circle cx="51" cy="33" r="6" fill="#f2b544" stroke="#14332c" stroke-width="2.5"/>
+</svg>

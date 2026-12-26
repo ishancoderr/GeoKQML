@@ -4,104 +4,784 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>GeoKQML — Multi-Agent Retrieval of Missing Geospatial Data</title>
-  <meta name="description" content="A KQML-based two-agent system that retrieves missing geospatial and demographic data about the German federal states, evaluated across four LLMs.">
+  <meta name="description" content="Geo-KQML: a multi-agent system in which agents name the geospatial data they are missing and retrieve it from a peer agent over an extended KQML vocabulary.">
+  <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
+  <link rel="apple-touch-icon" href="assets/logo.svg">
   <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
   <header class="hero">
     <div class="wrap">
       <p class="eyebrow">Master's thesis project</p>
-      <h1>GeoKQML</h1>
-      <p class="lead">A multi-agent system for retrieving missing geospatial data. Two agents, each holding part of the German federal states' data, answer questions in natural language and ask each other over <abbr title="Knowledge Query and Manipulation Language">KQML</abbr> for whatever they lack.</p>
-      <nav class="links">
-        <a href="#system">System</a>
-        <a href="#how">How a question is answered</a>
-        <a href="#results">Results</a>
-        <a href="#repos">Repositories</a>
+      <h1 class="brand"><img src="assets/logo.svg" alt="" width="64" height="64">GeoKQML</h1>
+      <p class="tagline">Agents that ask each other for the data they are missing.</p>
+      <p class="lead">When an agent finds a place, a year or a value missing from its own database, it names exactly what is missing in Geo-KQML, an extended <abbr title="Knowledge Query and Manipulation Language">KQML</abbr> vocabulary, and fetches it from a peer agent instead of estimating it.</p>
+      <nav class="tabs" role="tablist" aria-label="Page sections">
+        <a href="#intro" role="tab" id="tab-intro" aria-controls="intro">1 · Introduction</a>
+        <a href="#deploy" role="tab" id="tab-deploy" aria-controls="deploy">2 · Deploy &amp; reproduce</a>
       </nav>
     </div>
   </header>
 
   <main class="wrap">
-    <section id="problem">
-      <h2>The problem</h2>
-      <p>Geospatial data is rarely held in one place. One source has the polygons, another the population figures; one covers 1990–2004, another the years after. This project asks whether LLM-driven agents, each with its own PostGIS database, can find the gaps in their own data and fill them by talking to a peer agent in a standard agent communication language.</p>
-      <div class="stats">
-        <div><strong>2</strong><span>agents, each with a private PostGIS database</span></div>
-        <div><strong>16</strong><span>German federal states, with polygons</span></div>
-        <div><strong>1,782</strong><span>cities as points</span></div>
-        <div><strong>4</strong><span>LLMs compared</span></div>
-      </div>
-    </section>
 
-    <section id="system">
-      <h2>System</h2>
-      <p>Each agent can reach only its own database. Agent-001 cannot even resolve Agent-002's database host. What one agent lacks it can only get by asking the other over KQML.</p>
-<pre class="diagram">browser ──HTTPS──► Workbench (Angular + Caddy reverse proxy)
-                     ├─ /api/agent1 ─► Agent-001 :8000 ──┐
-                     ├─ /api/agent2 ─► Agent-002 :8001 ◄─┘  KQML ask / tell
-                     └─ /api/eval   ─► Evaluator :8002
+<!-- ═════════════════════════════ TAB 1 · INTRODUCTION ═════════════════════════════ -->
+  <div class="panel" id="intro" role="tabpanel" aria-labelledby="tab-intro">
+    <nav class="links sub">
+      <a href="#architecture">Architecture</a>
+      <a href="#repos">Repositories</a>
+    </nav>
 
-   Agent-001 ──► db1 (agent_1_db)        Agent-002 ──► db2 (agent_2_db)
-   both agents ──► LLM: GPT-4o mini · Claude Haiku 5.5 · Qwen3-8B (± QLoRA)</pre>
-      <div class="grid">
-        <article><h3>Agents</h3><p>FastAPI services that parse a question, plan retrieval, detect gaps in their own data, query the peer over KQML and merge the answers.</p></article>
-        <article><h3>Databases</h3><p>PostGIS 18. Deliberate gaps: Berlin's polygon and six city points are missing from Agent-001, and demographic years are split between the two.</p></article>
-        <article><h3>Workbench</h3><p>Angular app to ask questions, watch the KQML messages, view results on a Leaflet map and run benchmark sessions.</p></article>
-        <article><h3>Fine-tuned model</h3><p>Qwen3-8B fine-tuned with QLoRA on 1,016 examples for classification, parameter extraction and PostGIS SQL generation.</p></article>
-      </div>
-    </section>
+    <section id="architecture">
+      <h2>Architecture</h2>
+      <p>Each box names the repository that holds it. Each agent reaches only its own database. Whatever data one agent lacks, it asks the other for in Geo-KQML. Both agents run the same pipeline and can use any of the four language models.</p>
+      <figure class="arch">
+        <svg viewBox="0 0 960 770" role="img" aria-labelledby="arch-title arch-desc" xmlns="http://www.w3.org/2000/svg">
+          <title id="arch-title">GeoKQML architecture</title>
+          <desc id="arch-desc">The user asks the workbench, which forwards to Agent-001 or Agent-002. The agents exchange Geo-KQML ask, tell and achieve messages through the kqml-geo library. Each agent queries only its own PostGIS database; both databases are generated from the germany-demographics-births-marriages data. The agents call commercial language models (GPT-4o mini, Claude Haiku 5.5) or Qwen3-8B with and without a QLoRA adapter, served by openweight-llm on an AWS EC2 g4dn.xlarge with an NVIDIA T4. The evaluator inside Agent-001 writes the results published in kqml-geo-evaluation.</desc>
+          <defs>
+            <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5b6272"/></marker>
+            <marker id="ah1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1d6a80"/></marker>
+            <marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5f8a1e"/></marker>
+          </defs>
+          <style>
+            .t  { font: 600 15px system-ui, sans-serif; fill: #1d2230; }
+            .s  { font: 13px system-ui, sans-serif; fill: #5b6272; }
+            .r  { font: 600 12px ui-monospace, Consolas, monospace; fill: #1f6f5c; }
+            .st { font: 13.5px system-ui, sans-serif; fill: #1d2230; }
+            .llm{ font: 700 11px system-ui, sans-serif; fill: #7a3fc2; }
+            .lab{ font: 600 12.5px system-ui, sans-serif; }
+          </style>
 
-    <section id="how">
-      <h2>How a question is answered</h2>
-      <ol class="steps">
-        <li><b>Classify</b> the question into one of 8 types: direct lookup, geometry lookup, spatial operation, adjacency, direction, distance, buffer, or unrelated.</li>
-        <li><b>Extract</b> its parameters: places, years, attributes, spatial relationship.</li>
-        <li><b>Generate SQL</b> for each retrieval step and run it on the agent's own database.</li>
-        <li><b>Detect gaps</b>. Missing geometries or years become a KQML <code>ask</code> to the peer agent.</li>
-        <li><b>Merge</b> the peer's <code>tell</code> with local results and validate the geometry.</li>
-      </ol>
-    </section>
+          <!-- user + workbench -->
+          <rect x="390" y="8" width="180" height="36" rx="18" fill="#fff" stroke="#c9c5bb"/>
+          <text x="480" y="31" text-anchor="middle" class="t">User · browser</text>
+          <line x1="480" y1="44" x2="480" y2="72" stroke="#5b6272" stroke-width="1.6" marker-end="url(#ah)"/>
+          <rect x="250" y="74" width="460" height="62" rx="10" fill="#fdf1ec" stroke="#d9a28c"/>
+          <text x="480" y="98" text-anchor="middle" class="t">Workbench · Angular app + Caddy reverse proxy</text>
+          <text x="480" y="122" text-anchor="middle" class="r">GeoQuery-Agent-Workbench</text>
+          <path d="M300,136 L300,160 L170,160 L170,176" fill="none" stroke="#5b6272" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#ah)"/>
+          <path d="M660,136 L660,160 L790,160 L790,176" fill="none" stroke="#5b6272" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#ah)"/>
+          <text x="230" y="154" text-anchor="middle" class="s">/api/agent1 · /api/eval</text>
+          <text x="730" y="154" text-anchor="middle" class="s">/api/agent2</text>
 
-    <section id="results">
-      <h2>Results</h2>
-      <p>Every model answered more than 93% of questions correctly. The two hosted models were about twice as fast as the self-hosted Qwen3-8B. Talking to the peer agent accounts for about 13–14% of tokens for every model.</p>
-      <figure>
-        <img src="assets/figures/manual_correctness.png" alt="Manual correctness: GPT-4o mini 93.1%, Claude Haiku 5.5 97.5%, Qwen3-8B 96.5%, Qwen3-8B with QLoRA 96.5% correct." loading="lazy">
-        <figcaption>Manual correctness check: Claude Haiku 5.5 97.5%, both Qwen3-8B variants 96.5%, GPT-4o mini 93.1%.</figcaption>
-      </figure>
-      <div class="figs">
-        <figure>
-          <img src="assets/figures/time_by_model.png" alt="Mean response time per question: GPT-4o mini 9.5 s, Claude Haiku 5.5 9.1 s, Qwen3-8B 17.6 s, Qwen3-8B with QLoRA 19.6 s." loading="lazy">
-          <figcaption>Mean response time per question, split by stage.</figcaption>
-        </figure>
-        <figure>
-          <img src="assets/figures/tokens_by_model.png" alt="Mean tokens per question: GPT-4o mini 6,345, Claude Haiku 5.5 10,093, Qwen3-8B 6,072, Qwen3-8B with QLoRA 6,103." loading="lazy">
-          <figcaption>Mean tokens per question: input, output and peer-agent (KQML) share.</figcaption>
-        </figure>
-      </div>
-      <figure>
-        <img src="assets/figures/overview_symmetry_jaccard.png" alt="3D bar chart of symmetry disagreement per question and model; only a few questions disagree." loading="lazy">
-        <figcaption>Symmetry: does the same question give the same answer when asked to the other agent? Disagreement (1 − Jaccard) appears on only a few questions.</figcaption>
+          <!-- Agent-001 -->
+          <rect x="20" y="178" width="300" height="290" rx="14" fill="#eaf3f6" stroke="#1d6a80" stroke-width="1.6"/>
+          <text x="38" y="203" class="t" fill="#1d6a80">Agent-001 · FastAPI :8000</text>
+          <text x="38" y="222" class="r">Agent-001</text>
+          <g>
+            <rect x="38" y="234" width="264" height="30" rx="5" fill="#fff" stroke="#cfd9dd"/><text x="50" y="254" class="st">1  Understand the question</text><text x="290" y="254" text-anchor="end" class="llm">LLM</text>
+            <rect x="38" y="270" width="264" height="30" rx="5" fill="#fff" stroke="#cfd9dd"/><text x="50" y="290" class="st">2  Build SQL</text><text x="290" y="290" text-anchor="end" class="llm">LLM</text>
+            <rect x="38" y="306" width="264" height="30" rx="5" fill="#fff" stroke="#cfd9dd"/><text x="50" y="326" class="st">3  Run on its own database</text>
+            <rect x="38" y="342" width="264" height="30" rx="5" fill="#fff" stroke="#cfd9dd"/><text x="50" y="362" class="st">4  Detect gaps → ask the peer</text>
+            <rect x="38" y="378" width="264" height="30" rx="5" fill="#fff" stroke="#cfd9dd"/><text x="50" y="398" class="st">5  Merge and answer</text>
+          </g>
+          <rect x="38" y="418" width="264" height="40" rx="5" fill="#fff" stroke="#1d6a80" stroke-dasharray="4 3"/>
+          <text x="50" y="436" class="st">Evaluator :8002 (in this container)</text>
+          <text x="50" y="452" class="s">results → <tspan class="r">kqml-geo-evaluation</tspan></text>
+
+          <!-- Agent-002 -->
+          <rect x="640" y="178" width="300" height="290" rx="14" fill="#f1f6ea" stroke="#5f8a1e" stroke-width="1.6"/>
+          <text x="658" y="203" class="t" fill="#5f8a1e">Agent-002 · FastAPI :8001</text>
+          <text x="658" y="222" class="r">Agent-002</text>
+          <g>
+            <rect x="658" y="234" width="264" height="30" rx="5" fill="#fff" stroke="#d6dfcb"/><text x="670" y="254" class="st">1  Understand the question</text><text x="910" y="254" text-anchor="end" class="llm">LLM</text>
+            <rect x="658" y="270" width="264" height="30" rx="5" fill="#fff" stroke="#d6dfcb"/><text x="670" y="290" class="st">2  Build SQL</text><text x="910" y="290" text-anchor="end" class="llm">LLM</text>
+            <rect x="658" y="306" width="264" height="30" rx="5" fill="#fff" stroke="#d6dfcb"/><text x="670" y="326" class="st">3  Run on its own database</text>
+            <rect x="658" y="342" width="264" height="30" rx="5" fill="#fff" stroke="#d6dfcb"/><text x="670" y="362" class="st">4  Detect gaps → ask the peer</text>
+            <rect x="658" y="378" width="264" height="30" rx="5" fill="#fff" stroke="#d6dfcb"/><text x="670" y="398" class="st">5  Merge and answer</text>
+          </g>
+          <text x="790" y="446" text-anchor="middle" class="s">same pipeline, its own data</text>
+
+          <!-- Geo-KQML in the middle -->
+          <rect x="345" y="190" width="270" height="76" rx="10" fill="#f0ecfb" stroke="#9b86d8"/>
+          <text x="480" y="214" text-anchor="middle" class="t">Geo-KQML messages</text>
+          <text x="480" y="234" text-anchor="middle" class="s">ask · tell · achieve, over HTTP</text>
+          <text x="480" y="254" text-anchor="middle" class="r">kqml-geo (kqml-messaging)</text>
+          <line x1="322" y1="300" x2="636" y2="300" stroke="#1d6a80" stroke-width="2" marker-end="url(#ah1)"/>
+          <text x="480" y="293" text-anchor="middle" class="lab" fill="#1d6a80">Agent-001 asks: ask / achieve</text>
+          <line x1="636" y1="326" x2="324" y2="326" stroke="#1d6a80" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#ah1)"/>
+          <text x="480" y="343" text-anchor="middle" class="s">tell: found-slots + missing-slots</text>
+          <line x1="638" y1="380" x2="324" y2="380" stroke="#5f8a1e" stroke-width="2" marker-end="url(#ah2)"/>
+          <text x="480" y="373" text-anchor="middle" class="lab" fill="#5f8a1e">Agent-002 asks: ask / achieve</text>
+          <line x1="322" y1="406" x2="636" y2="406" stroke="#5f8a1e" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#ah2)"/>
+          <text x="480" y="423" text-anchor="middle" class="s">tell</text>
+
+          <!-- databases -->
+          <line x1="170" y1="468" x2="170" y2="496" stroke="#5b6272" stroke-width="1.6" marker-end="url(#ah)"/>
+          <line x1="790" y1="468" x2="790" y2="496" stroke="#5b6272" stroke-width="1.6" marker-end="url(#ah)"/>
+          <g>
+            <path d="M40,512 a130,14 0 0 1 260,0 v66 a130,14 0 0 1 -260,0 z" fill="#f4f2ec" stroke="#b9b4a8"/>
+            <path d="M40,512 a130,14 0 0 0 260,0" fill="none" stroke="#b9b4a8"/>
+            <text x="170" y="545" text-anchor="middle" class="t">agent_1_db · PostGIS 18</text>
+            <text x="170" y="563" text-anchor="middle" class="s">own data only, with geometry gaps</text>
+            <text x="170" y="580" text-anchor="middle" class="r">Dockerize-PostgreSQL-DB1</text>
+          </g>
+          <g>
+            <path d="M660,512 a130,14 0 0 1 260,0 v66 a130,14 0 0 1 -260,0 z" fill="#f4f2ec" stroke="#b9b4a8"/>
+            <path d="M660,512 a130,14 0 0 0 260,0" fill="none" stroke="#b9b4a8"/>
+            <text x="790" y="545" text-anchor="middle" class="t">agent_2_db · PostGIS 18</text>
+            <text x="790" y="563" text-anchor="middle" class="s">own data only, every geometry</text>
+            <text x="790" y="580" text-anchor="middle" class="r">Dockerize-PostgreSQL-DB2</text>
+          </g>
+
+          <!-- source data -->
+          <rect x="345" y="508" width="270" height="76" rx="10" fill="#fff" stroke="#c9c5bb"/>
+          <text x="480" y="531" text-anchor="middle" class="t">Source data and the split</text>
+          <text x="480" y="550" text-anchor="middle" class="s">Destatis tables · state polygons · cities</text>
+          <text x="480" y="570" text-anchor="middle" class="r">germany-demographics-births-marriages</text>
+          <line x1="345" y1="546" x2="304" y2="546" stroke="#5b6272" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#ah)"/>
+          <line x1="615" y1="546" x2="656" y2="546" stroke="#5b6272" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#ah)"/>
+
+          <!-- language models -->
+          <path d="M30,468 L30,628" fill="none" stroke="#7a3fc2" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#ah)"/>
+          <path d="M930,468 L930,628" fill="none" stroke="#7a3fc2" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#ah)"/>
+          <rect x="20" y="632" width="920" height="130" rx="14" fill="#f7f3fd" stroke="#9b86d8" stroke-dasharray="6 4"/>
+          <text x="480" y="656" text-anchor="middle" class="t" fill="#7a3fc2">Language models · chosen per request, the same model on both agents</text>
+          <rect x="40" y="668" width="400" height="82" rx="8" fill="#fff" stroke="#d8cdf0"/>
+          <text x="58" y="692" class="t">Commercial APIs</text>
+          <text x="58" y="714" class="st">OpenAI · GPT-4o mini (also GPT-4o, GPT-4)</text>
+          <text x="58" y="736" class="st">Anthropic · Claude Haiku 5.5</text>
+          <rect x="460" y="668" width="460" height="82" rx="8" fill="#fff" stroke="#d8cdf0"/>
+          <text x="478" y="692" class="t">AWS EC2 g4dn.xlarge · 1× NVIDIA T4 (self-hosted)</text>
+          <text x="478" y="714" class="st">Qwen3-8B and Qwen3-8B + QLoRA, served by <tspan class="r">openweight-llm</tspan></text>
+          <text x="478" y="736" class="st">QLoRA adapter trained in <tspan class="r">kqml-geo-qwen3-qlora</tspan></text>
+        </svg>
+        <figcaption>The two agents are symmetric: a user can ask either one, and each can ask the other. Agent-001 also hosts the evaluator used for the thesis results.</figcaption>
       </figure>
     </section>
 
     <section id="repos">
       <h2>Repositories</h2>
-      <ul class="repos">
-        <li><a href="https://github.com/ishancoderr/Agent-001">Agent-001</a> First agent and the evaluator</li>
-        <li><a href="https://github.com/ishancoderr/Agent-002">Agent-002</a> Peer agent</li>
-        <li><a href="https://github.com/ishancoderr/GeoQuery-Agent-Workbench">GeoQuery-Agent-Workbench</a> Angular UI</li>
-        <li><a href="https://github.com/ishancoderr/Dockerize-PostgreSQL-DB1">Dockerize-PostgreSQL-DB1</a> Agent-001's database</li>
-        <li><a href="https://github.com/ishancoderr/Dockerize-PostgreSQL-DB2">Dockerize-PostgreSQL-DB2</a> Agent-002's database</li>
-        <li><a href="https://github.com/ishancoderr/kqml-geo-qwen3-qlora">kqml-geo-qwen3-qlora</a> QLoRA fine-tuning of Qwen3-8B</li>
-        <li><a href="https://github.com/ishancoderr/germany-demographics-births-marriages">germany-demographics-births-marriages</a> Source data</li>
-      </ul>
+      <table class="repo-table">
+        <tr><th>Part</th><th>Repository</th><th>What it is</th></tr>
+        <tr><td rowspan="2">Agents</td>
+            <td><a href="https://github.com/ishancoderr/Agent-001">Agent-001</a></td>
+            <td>The first agent (FastAPI): question parsing, SQL generation, gap detection, KQML client and merging. It also contains the evaluator and the 100-question test set.<br><br><b>The evaluator</b> is the test runner used for the thesis results. It asks the agents the 100 test questions with each language model, several times each, and also asks Agent-002 the same questions. For every answer it records whether the question was understood correctly, whether the SQL ran, whether the answer was right, and how many tokens and how much time it took. Everything is saved and can be downloaded as CSV. It is started from the <b>Evaluation</b> tab in the workbench.</td></tr>
+        <tr><td><a href="https://github.com/ishancoderr/Agent-002">Agent-002</a></td>
+            <td>The peer agent. It runs the same pipeline on its own database and answers Agent-001's asks, and it asks Agent-001 in turn.</td></tr>
+        <tr><td>Communication</td>
+            <td><a href="https://github.com/ishancoderr/kqml-geo">kqml-geo</a></td>
+            <td>The Geo-KQML library (Python package <code>kqml-messaging</code>) that both agents install. It defines the ask, tell and achieve messages, the missing-slots and found-slots vocabulary, and their validation.</td></tr>
+        <tr><td rowspan="4">Data</td>
+            <td><a href="https://github.com/ishancoderr/germany-demographics-births-marriages">germany-demographics-births-marriages</a></td>
+            <td>The source data: Destatis births, marriages and population, state polygons and cities. It also holds the scripts that split this data between the two agents and generate their SQL.</td></tr>
+        <tr><td><a href="https://github.com/ishancoderr/Dockerize-PostgreSQL-DB1">Dockerize-PostgreSQL-DB1</a></td>
+            <td>Agent-001's PostGIS 18 database as a Docker image. It loads the generated data, then adds the geometry gaps: no polygons for Bayern, Berlin and Hessen, 444 cities removed and 450 city points emptied.</td></tr>
+        <tr><td><a href="https://github.com/ishancoderr/Dockerize-PostgreSQL-DB2">Dockerize-PostgreSQL-DB2</a></td>
+            <td>Agent-002's PostGIS 18 database as a Docker image, with every geometry.</td></tr>
+        <tr class="key-point"><td colspan="2"><span class="star" aria-hidden="true">★</span> <b>Used in the final tests.</b> The final tests used the two databases built by <a href="https://github.com/ishancoderr/Dockerize-PostgreSQL-DB1">Dockerize-PostgreSQL-DB1</a> and <a href="https://github.com/ishancoderr/Dockerize-PostgreSQL-DB2">Dockerize-PostgreSQL-DB2</a>. This is how their data was made:
+          <ol class="key-steps">
+            <li>In <a href="https://github.com/ishancoderr/germany-demographics-births-marriages">germany-demographics-births-marriages</a>, three scripts were run in this order:
+              <ul>
+                <li><code>build_combined.py</code> joins the Destatis births, marriages and population tables into one file, <code>combined_births_population_marriages.csv</code>.</li>
+                <li><code>split_dataset_agents.py</code> splits that file into the two agents' data, <code>agent1_db.csv</code> and <code>agent2_db.csv</code>. This step makes all the demographic gaps: missing states, years and values.</li>
+                <li><code>build_agent1_and_agent2_sql.py</code> turns each agent's data, the state polygons and the cities into one SQL file per agent: <code>agent1_postgis_db.sql</code> and <code>agent2_postgis_db.sql</code>.</li>
+              </ul></li>
+            <li><a href="https://github.com/ishancoderr/Dockerize-PostgreSQL-DB2">Dockerize-PostgreSQL-DB2</a> (Agent-002) loads <code>agent2_postgis_db.sql</code>, saved as <code>init/20_agent2_data.sql</code>, <b>unchanged</b>. Agent-002 has every geometry.</li>
+            <li><a href="https://github.com/ishancoderr/Dockerize-PostgreSQL-DB1">Dockerize-PostgreSQL-DB1</a> (Agent-001) loads <code>agent1_postgis_db.sql</code>, saved as <code>init/20_agent1_data.sql</code>. Then it runs <code>init/30_agent1_geometry_gaps.sql</code>, which adds <b>extra geometry gaps</b>: no polygons for Bayern, Berlin and Hessen, 444 cities removed, and 450 city points emptied.</li>
+          </ol>
+          These two final databases are what the thesis evaluation ran against.</td></tr>
+        <tr><td>Interface</td>
+            <td><a href="https://github.com/ishancoderr/GeoQuery-Agent-Workbench">GeoQuery-Agent-Workbench</a></td>
+            <td>The Angular app, served by Caddy: ask either agent, follow the KQML messages, see results on a Leaflet map, and run evaluations.</td></tr>
+        <tr><td rowspan="2">Language models</td>
+            <td><a href="https://github.com/ishancoderr/openweight-llm">openweight-llm</a></td>
+            <td>The server for the two Qwen3-8B models. One Docker container on an AWS EC2 g4dn.xlarge (one NVIDIA T4 GPU) loads Qwen3-8B twice with llama.cpp, once plain and once with the QLoRA adapter, and offers each as an HTTP endpoint protected by an API key. The agents call it when you choose "Qwen3-8B (base)" or "Qwen3-8B + QLoRA". See <a href="#d-qwen">Serve Qwen3-8B</a>.</td></tr>
+        <tr><td><a href="https://github.com/ishancoderr/kqml-geo-qwen3-qlora">kqml-geo-qwen3-qlora</a></td>
+            <td>The QLoRA fine-tuning of Qwen3-8B on 1,016 examples for classification, parameter extraction and PostGIS SQL generation: the training data, a training script and three Colab notebooks, run in order: <b>01</b> tests the base model, <b>02</b> trains the QLoRA adapter, <b>03</b> tests the fine-tuned model and compares it with 01. See <a href="#d-finetune">Fine-tune Qwen3-8B</a>.</td></tr>
+        <tr><td>Evaluation</td>
+            <td><a href="https://github.com/ishancoderr/kqml-geo-evaluation">kqml-geo-evaluation</a></td>
+            <td>The published results: one CSV per model and run, the manual answer review, and the analysis behind the thesis figures.</td></tr>
+        <tr><td>This page</td>
+            <td><a href="https://github.com/ishancoderr/GeoKQML">GeoKQML</a></td>
+            <td>The project page you are reading, with the deployment guide.</td></tr>
+      </table>
+
+      <p class="next"><a href="#deploy">Next: deploy and reproduce the system →</a></p>
     </section>
+  </div>
+
+<!-- ═════════════════════════════ TAB 2 · DEPLOY & REPRODUCE ═════════════════════════════ -->
+  <div class="panel" id="deploy" role="tabpanel" aria-labelledby="tab-deploy">
+    <nav class="links sub">
+      <a href="#d-overview">Overview</a>
+      <a href="#d-code">1 · Code</a>
+      <a href="#d-db">2 · Databases</a>
+      <a href="#d-env">3 · Agent settings</a>
+      <a href="#d-agents">4 · Agents</a>
+      <a href="#d-workbench">5 · Workbench</a>
+      <a href="#d-eval">6 · Evaluation</a>
+      <a href="#d-qwen">Serve Qwen3-8B</a>
+      <a href="#d-finetune">Fine-tune Qwen3-8B</a>
+      <a href="#d-regen">Regenerate the data</a>
+      <a href="#d-ops">Day to day</a>
+      <a href="#d-trouble">Troubleshooting</a>
+    </nav>
+
+    <section id="d-overview">
+      <h2>Deploy and reproduce</h2>
+      <p>This guide runs the whole system in Docker on your own computer: two databases, two agents and the workbench, five containers in all. Every database is rebuilt from the SQL in its repository, so you get the same data the thesis was evaluated on. Then you can rerun the evaluation and compare your numbers with the published ones.</p>
+
+      <h3>What you will run, and how the parts connect</h3>
+<figure class="arch">
+        <svg viewBox="0 0 960 610" role="img" aria-labelledby="dep-title dep-desc" xmlns="http://www.w3.org/2000/svg">
+          <title id="dep-title">What you will run, and how the parts connect</title>
+          <desc id="dep-desc">Your browser opens http://localhost:8088, the workbench container. The workbench, agent1 on port 8000 and agent2 on port 8001 share the Docker network kqml-agents; the workbench forwards /api/agent1 and /api/eval to agent1 and /api/agent2 to agent2, and the two agents talk KQML. Outside that network, each agent reaches its database through your computer: agent1 at host.docker.internal:5434 to agent-1-postgres-db with agent_1_db (with gaps), agent2 at host.docker.internal:5435 to agent-2-postgres-db with agent_2_db (complete). Each database is started with docker compose in its own repository.</desc>
+          <defs>
+            <marker id="dh" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5b6272"/></marker>
+            <marker id="dh1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1d6a80"/></marker>
+            <marker id="dh2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5f8a1e"/></marker>
+            <marker id="dhk" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7a5fc8"/></marker>
+          </defs>
+
+          <!-- browser -->
+          <rect x="300" y="10" width="360" height="40" rx="20" fill="#fff" stroke="#c9c5bb"/>
+          <text x="480" y="35" text-anchor="middle" class="t">Your browser · <tspan class="r">http://localhost:8088</tspan></text>
+
+          <!-- docker network -->
+          <rect x="20" y="88" width="920" height="300" rx="16" fill="#f7f9fb" stroke="#8a96a8" stroke-width="1.4" stroke-dasharray="7 5"/>
+          <text x="40" y="112" class="t" fill="#4a5568">Docker network <tspan class="r">kqml-agents</tspan></text>
+          <text x="40" y="130" class="s">containers on it reach each other by name</text>
+
+          <line x1="480" y1="50" x2="480" y2="132" stroke="#5b6272" stroke-width="1.6" marker-end="url(#dh)"/>
+
+          <!-- workbench -->
+          <rect x="270" y="134" width="420" height="64" rx="10" fill="#fdf1ec" stroke="#d9a28c"/>
+          <text x="480" y="160" text-anchor="middle" class="t">workbench · port 8088 → 80</text>
+          <text x="480" y="182" text-anchor="middle" class="s">Caddy: serves the app and forwards /api/… to the agents</text>
+          <path d="M330,198 L330,222 L190,222 L190,246" fill="none" stroke="#5b6272" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#dh)"/>
+          <path d="M630,198 L630,222 L770,222 L770,246" fill="none" stroke="#5b6272" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#dh)"/>
+          <text x="320" y="216" text-anchor="end" class="s">/api/agent1 · /api/eval</text>
+          <text x="640" y="216" class="s">/api/agent2</text>
+
+          <!-- agent1 -->
+          <rect x="60" y="248" width="260" height="112" rx="14" fill="#eaf3f6" stroke="#1d6a80" stroke-width="1.6"/>
+          <text x="80" y="276" class="t" fill="#1d6a80">agent1 · port 8000</text>
+          <text x="80" y="300" class="st">Agent-001</text>
+          <text x="80" y="320" class="s">+ the evaluator (port 8002)</text>
+          <text x="80" y="342" class="r">image kqml-agent1</text>
+
+          <!-- agent2 -->
+          <rect x="640" y="248" width="260" height="112" rx="14" fill="#f1f6ea" stroke="#5f8a1e" stroke-width="1.6"/>
+          <text x="660" y="276" class="t" fill="#5f8a1e">agent2 · port 8001</text>
+          <text x="660" y="300" class="st">Agent-002</text>
+          <text x="660" y="320" class="s">the peer agent</text>
+          <text x="660" y="342" class="r">image kqml-agent2</text>
+
+          <!-- KQML -->
+          <line x1="326" y1="304" x2="634" y2="304" stroke="#7a5fc8" stroke-width="2.4" marker-start="url(#dhk)" marker-end="url(#dhk)"/>
+          <rect x="400" y="278" width="160" height="22" rx="11" fill="#f0ecfb" stroke="#9b86d8"/>
+          <text x="480" y="294" text-anchor="middle" class="lab" fill="#5a3fb0">KQML ask · tell</text>
+          <text x="480" y="326" text-anchor="middle" class="s">checked with AGENT_SHARED_KEY</text>
+
+          <!-- through your computer -->
+          <line x1="190" y1="360" x2="190" y2="470" stroke="#1d6a80" stroke-width="1.8" marker-end="url(#dh1)"/>
+          <line x1="770" y1="360" x2="770" y2="470" stroke="#5f8a1e" stroke-width="1.8" marker-end="url(#dh2)"/>
+          <rect x="200" y="404" width="210" height="24" rx="5" fill="#fff" stroke="#cfd9dd"/>
+          <text x="305" y="421" text-anchor="middle" class="r">host.docker.internal:5434</text>
+          <rect x="550" y="404" width="210" height="24" rx="5" fill="#fff" stroke="#d6dfcb"/>
+          <text x="655" y="421" text-anchor="middle" class="r">host.docker.internal:5435</text>
+          <text x="480" y="452" text-anchor="middle" class="s">outside the network: each agent reaches its database through your computer</text>
+
+          <!-- databases -->
+          <g>
+            <path d="M60,486 a130,14 0 0 1 260,0 v88 a130,14 0 0 1 -260,0 z" fill="#fbf4e4" stroke="#b7791f" stroke-width="1.4"/>
+            <ellipse cx="190" cy="486" rx="130" ry="14" fill="#fdf8ee" stroke="#b7791f" stroke-width="1.4"/>
+            <text x="190" y="520" text-anchor="middle" class="t">agent-1-postgres-db</text>
+            <text x="190" y="542" text-anchor="middle" class="st">agent_1_db · <tspan fill="#b0306a" font-weight="600">with gaps</tspan></text>
+            <text x="190" y="564" text-anchor="middle" class="r">Dockerize-PostgreSQL-DB1</text>
+          </g>
+          <g>
+            <path d="M640,486 a130,14 0 0 1 260,0 v88 a130,14 0 0 1 -260,0 z" fill="#fbf4e4" stroke="#b7791f" stroke-width="1.4"/>
+            <ellipse cx="770" cy="486" rx="130" ry="14" fill="#fdf8ee" stroke="#b7791f" stroke-width="1.4"/>
+            <text x="770" y="520" text-anchor="middle" class="t">agent-2-postgres-db</text>
+            <text x="770" y="542" text-anchor="middle" class="st">agent_2_db · <tspan fill="#5f8a1e" font-weight="600">complete</tspan></text>
+            <text x="770" y="564" text-anchor="middle" class="r">Dockerize-PostgreSQL-DB2</text>
+          </g>
+          <text x="480" y="526" text-anchor="middle" class="s">each started with</text>
+          <text x="480" y="544" text-anchor="middle" class="r">docker compose up</text>
+          <text x="480" y="562" text-anchor="middle" class="s">in its own repository</text>
+        </svg>
+        <figcaption>The workbench and the two agents share one Docker network. Each database runs on its own and is reached through your computer.</figcaption>
+      </figure>
+      <div class="note">
+        <p><b>The one thing to understand.</b> Inside a container, <code>localhost</code> means <i>that container</i>, not your computer. So the agents can't reach the databases at <code>localhost:5434</code>. Each database container publishes its port on your computer (5434 and 5435), and the agents reach your computer under the name <code>host.docker.internal</code>. The two agents and the workbench share one Docker network, so they reach each other by container name: <code>agent1</code>, <code>agent2</code>. Every setting below follows from this.</p>
+      </div>
+
+      <h3>You need</h3>
+      <ul>
+        <li><a href="https://docs.docker.com/get-docker/">Docker</a>: Docker Desktop on Windows or macOS, or Docker Engine with the Compose plugin on Linux. Start it before you begin.</li>
+        <li><a href="https://git-scm.com/downloads">Git</a>.</li>
+        <li>An API key for at least one model: <a href="https://platform.openai.com/api-keys">OpenAI</a> (GPT-4o mini, GPT-4o, GPT-4) or <a href="https://console.anthropic.com">Anthropic</a> (Claude Haiku 5.5). The Qwen3-8B models also need a GPU server; see <a href="#d-qwen">Serve Qwen3-8B</a>.</li>
+        <li>About 5 GB of free disk space for the images.</li>
+      </ul>
+      <p>The commands work in PowerShell, in the macOS Terminal and in a Linux shell. Run each one from the folder named just above it.</p>
+    </section>
+
+    <section id="d-code">
+      <h2>1 · Get the code</h2>
+<pre class="cmd">mkdir geokqml
+cd geokqml
+git clone https://github.com/ishancoderr/Dockerize-PostgreSQL-DB1.git
+git clone https://github.com/ishancoderr/Dockerize-PostgreSQL-DB2.git
+git clone https://github.com/ishancoderr/Agent-001.git
+git clone https://github.com/ishancoderr/Agent-002.git
+git clone https://github.com/ishancoderr/GeoQuery-Agent-Workbench.git</pre>
+      <p><b>Optional, for the two Qwen3-8B models.</b> If this computer has an NVIDIA GPU with about 13 GB of memory or more, also clone the model server. You can then run it here too, next to the other containers (see <a href="#d-qwen-local">Or run it on your own computer</a>). It downloads the adapter with Git LFS, so install Git LFS first:</p>
+<pre class="cmd">git lfs install
+git clone https://github.com/ishancoderr/openweight-llm.git</pre>
+      <p>Without such a GPU, skip it: run openweight-llm on a GPU server instead, as the thesis did on AWS (see <a href="#d-qwen">Serve Qwen3-8B</a>), or use only GPT-4o mini and Claude Haiku 5.5.</p>
+      <p>Every command below runs inside this <code>geokqml</code> folder, or in one of the repositories in it.</p>
+      <div class="note" id="d-code-other">
+        <p><b>Why only these five (and openweight-llm when you have the GPU)?</b> The five are everything the system needs to run: two databases, two agents and the workbench. The other repositories are not cloned here:</p>
+        <ul>
+          <li><a href="https://github.com/ishancoderr/kqml-geo">kqml-geo</a>: no need to clone it. Both agents list it in their <code>requirements.txt</code>, so <code>docker build</code> installs it from GitHub automatically.</li>
+          <li><a href="https://github.com/ishancoderr/openweight-llm">openweight-llm</a>: only for the two Qwen3-8B models, and it needs an NVIDIA GPU. Clone it here only if this computer has one (above). Otherwise clone it on your GPU server, see <a href="#d-qwen">Serve Qwen3-8B</a>.</li>
+          <li><a href="https://github.com/ishancoderr/kqml-geo-qwen3-qlora">kqml-geo-qwen3-qlora</a>: only to retrain the adapter, in Google Colab, see <a href="#d-finetune">Fine-tune Qwen3-8B</a>. The finished adapter already comes with openweight-llm.</li>
+          <li><a href="https://github.com/ishancoderr/germany-demographics-births-marriages">germany-demographics-births-marriages</a>: the generated SQL is already in the two database repositories. Clone it only to regenerate the data, see <a href="#d-regen">Regenerate the data</a>.</li>
+          <li><a href="https://github.com/ishancoderr/kqml-geo-evaluation">kqml-geo-evaluation</a>: only to compare your results with the published ones. You can read its files on GitHub.</li>
+        </ul>
+      </div>
+      <details>
+        <summary>Use the exact versions this guide was tested with</summary>
+        <table>
+          <tr><th>Repository</th><th>Commit</th></tr>
+          <tr><td>Dockerize-PostgreSQL-DB1</td><td><code>5ad9112</code></td></tr>
+          <tr><td>Dockerize-PostgreSQL-DB2</td><td><code>96f9d8c</code></td></tr>
+          <tr><td>Agent-001</td><td><code>10dd3a2</code></td></tr>
+          <tr><td>Agent-002</td><td><code>af458d9</code></td></tr>
+          <tr><td>GeoQuery-Agent-Workbench</td><td><code>6e68f87</code></td></tr>
+        </table>
+        <p>For example: <code>git -C Agent-001 checkout 10dd3a2</code></p>
+      </details>
+    </section>
+
+    <section id="d-db">
+      <h2>2 · Start the two databases</h2>
+      <p>Each database repository holds a Dockerfile, a <code>docker-compose.yml</code> and the SQL that fills the database. On the <b>first</b> start, when the data volume is empty, Postgres runs the files in <code>init/</code> in order.</p>
+      <table>
+        <tr><th></th><th>DB1 · Agent-001</th><th>DB2 · Agent-002</th></tr>
+        <tr><td>Database</td><td><code>agent_1_db</code></td><td><code>agent_2_db</code></td></tr>
+        <tr><td>Port on your computer</td><td>5434</td><td>5435</td></tr>
+        <tr><td>Container</td><td><code>agent-1-postgres-db</code></td><td><code>agent-2-postgres-db</code></td></tr>
+        <tr><td>Init scripts</td><td><code>20_agent1_data.sql</code> loads the data, <code>30_agent1_geometry_gaps.sql</code> adds the gaps</td><td><code>20_agent2_data.sql</code> loads the data; no gaps</td></tr>
+      </table>
+
+      <h3>DB1</h3>
+<pre class="cmd">cd Dockerize-PostgreSQL-DB1
+cp .env.example .env</pre>
+      <p>Open <code>.env</code> in a text editor and set a password, for example <code>POSTGRES_PASSWORD=db1-secret</code>. Then:</p>
+<pre class="cmd">docker compose up -d --build
+docker compose ps</pre>
+      <figure class="shot">
+        <img src="assets/screens/db1-up-healthy.png" width="1390" height="322" loading="lazy" alt="Terminal output: docker compose up creates the network, the pgdata volume and the container agent-1-postgres-db; docker compose ps then lists agent-1-postgres-db, image kqml-db1, status Up 10 seconds (healthy), port 0.0.0.0:5434 to 5432.">
+        <figcaption>DB1 started: the container <code>agent-1-postgres-db</code> is <b>healthy</b> and published on port 5434.</figcaption>
+      </figure>
+      <p>Run <code>docker compose ps</code> again until the status shows <b>healthy</b> (about 30 seconds). Then check the data:</p>
+<pre class="cmd">docker compose exec db psql -U postgres -d agent_1_db -c "select (select count(*) from states), (select count(*) from states where geo_shape is null), (select count(*) from cities), (select count(*) from cities where centroid is null), (select count(*) from state_demographics);"</pre>
+      <p>Expected: <b><code>16 | 3 | 1338 | 450 | 330</code></b>. That is 16 states with 3 empty polygons, 1,338 cities with 450 empty points, and 330 demographic rows.</p>
+
+      <h3>DB2</h3>
+<pre class="cmd">cd ../Dockerize-PostgreSQL-DB2
+cp .env.example .env</pre>
+      <p>Set a <b>different</b> password in this <code>.env</code>, for example <code>POSTGRES_PASSWORD=db2-secret</code>. Then:</p>
+<pre class="cmd">docker compose up -d --build
+docker compose ps
+docker compose exec db psql -U postgres -d agent_2_db -c "select (select count(*) from states), (select count(*) from states where geo_shape is null), (select count(*) from cities), (select count(*) from cities where centroid is null), (select count(*) from state_demographics);"</pre>
+      <p>Expected: <b><code>16 | 0 | 1782 | 0 | 160</code></b>. Agent-002 holds every geometry.</p>
+      <figure class="shot">
+        <img src="assets/screens/db2-check.png" width="1306" height="235" loading="lazy" alt="Terminal output of the check query on agent_2_db: one row with the counts 16, 0, 1782, 0 and 160.">
+        <figcaption>The DB2 check returns <code>16 | 0 | 1782 | 0 | 160</code>.</figcaption>
+      </figure>
+<pre class="cmd">cd ..</pre>
+      <div class="note">
+        <p><b>Rebuilding a database.</b> The init scripts run <i>only</i> on an empty volume, so a later <code>up</code> keeps the existing data. To load the SQL again, for example after a <code>git pull</code>, wipe the volume in that repository first: <code>docker compose down -v</code>, then <code>docker compose up -d --build</code>. The <code>-v</code> deletes that database's data.</p>
+      </div>
+    </section>
+
+    <section id="d-env">
+      <h2>3 · Configure the agents</h2>
+      <p>The agents read their settings from an <code>.env</code> file, which is passed in when each container starts. It is never built into the image. Make one for each agent from the example in its repository:</p>
+<pre class="cmd">cp Agent-001/agent1/.env.example Agent-001/agent1/.env
+cp Agent-002/agent2/.env.example Agent-002/agent2/.env</pre>
+
+      <h3>Two shared secrets</h3>
+      <p>Both agents need the <b>same</b> <code>AUTH_SECRET</code> (which signs the login cookie) and the <b>same</b> <code>AGENT_SHARED_KEY</code> (which lets them accept each other's KQML messages). Run this twice and keep both values:</p>
+<pre class="cmd">docker run --rm python:3.10-slim python -c "import secrets; print(secrets.token_urlsafe(48))"</pre>
+
+      <h3><code>Agent-001/agent1/.env</code></h3>
+      <p>Replace the whole file with this, and fill in your values:</p>
+<pre class="cmd">DB_HOST=host.docker.internal
+DB_PORT=5434
+DB_USER=postgres
+DB_PASS=db1-secret
+DB_NAME=agent_1_db
+
+AGENT_NAME=Agent-1
+PEER_AGENTS=Agent-2=http://agent2:8001
+
+AUTH_SECRET=PASTE_SECRET_1
+AGENT_SHARED_KEY=PASTE_SECRET_2
+COOKIE_SECURE=false
+USERS_FILE=/app/var/users.yaml
+
+OPENAI_API_KEY=PASTE_YOUR_OPENAI_KEY
+ANTHROPIC_API_KEY=PASTE_YOUR_ANTHROPIC_KEY
+LLM_DEFAULT=gpt-4o-mini
+
+EVALUATOR_HOST=0.0.0.0
+AGENT1_URL=http://localhost:8000
+AGENT2_URL=http://agent2:8001</pre>
+
+      <h3><code>Agent-002/agent2/.env</code></h3>
+<pre class="cmd">DB_HOST=host.docker.internal
+DB_PORT=5435
+DB_USER=postgres
+DB_PASS=db2-secret
+DB_NAME=agent_2_db
+
+AGENT_NAME=Agent-2
+PEER_AGENTS=Agent-1=http://agent1:8000
+
+AUTH_SECRET=PASTE_SECRET_1
+AGENT_SHARED_KEY=PASTE_SECRET_2
+COOKIE_SECURE=false
+USERS_FILE=/app/var/users.yaml
+
+OPENAI_API_KEY=PASTE_YOUR_OPENAI_KEY
+ANTHROPIC_API_KEY=PASTE_YOUR_ANTHROPIC_KEY
+LLM_DEFAULT=gpt-4o-mini</pre>
+
+      <table>
+        <tr><th>Setting</th><th>Why it has this value</th></tr>
+        <tr><td><code>DB_HOST</code>, <code>DB_PORT</code></td><td>The agent reaches its database through your computer: <code>host.docker.internal</code> and the port that the database's compose file publishes (5434 or 5435).</td></tr>
+        <tr><td><code>DB_PASS</code></td><td>Must equal <code>POSTGRES_PASSWORD</code> in the <code>.env</code> of the matching database repository.</td></tr>
+        <tr><td><code>PEER_AGENTS</code></td><td>The other agent's <b>container name</b> on the shared network, not <code>localhost</code>.</td></tr>
+        <tr><td><code>AUTH_SECRET</code>, <code>AGENT_SHARED_KEY</code></td><td>Identical in both files.</td></tr>
+        <tr><td><code>COOKIE_SECURE=false</code></td><td>Needed on plain <code>http://localhost</code>. Leave it out on a server with HTTPS.</td></tr>
+        <tr><td><code>USERS_FILE</code></td><td>Keeps the login accounts in a Docker volume, so they survive a rebuild.</td></tr>
+        <tr><td><code>OPENAI_API_KEY</code>, <code>ANTHROPIC_API_KEY</code></td><td>A model appears only when its key is set. Delete the line for any provider you don't use.</td></tr>
+        <tr><td><code>EVALUATOR_HOST</code>, <code>AGENT1_URL</code>, <code>AGENT2_URL</code></td><td>Only for Agent-001, which hosts the evaluator. They let the workbench reach the evaluator and the evaluator reach both agents.</td></tr>
+      </table>
+      <div class="note warn">
+        <p><b>Write every line as <code>NAME=value</code>.</b> Docker reads this file literally. A space around <code>=</code>, quotes, a comment after the value, or a <b>space at the end of a line</b> become part of the value. A key with a trailing space makes every query fail with <i>"Parse error: Connection error."</i></p>
+      </div>
+    </section>
+
+    <section id="d-agents">
+      <h2>4 · Build and start the agents</h2>
+      <p>Create the network that the agents and the workbench share, and build both images. The first build takes a few minutes.</p>
+<pre class="cmd">docker network create kqml-agents
+docker build -t kqml-agent1 ./Agent-001
+docker build -t kqml-agent2 ./Agent-002</pre>
+      <p>Start Agent-002 first, because Agent-001 asks it for the data it lacks:</p>
+<pre class="cmd">docker run -d --name agent2 --network kqml-agents -p 8001:8001 --add-host=host.docker.internal:host-gateway --env-file Agent-002/agent2/.env -v agent2-var:/app/var kqml-agent2
+
+docker run -d --name agent1 --network kqml-agents -p 8000:8000 --init --add-host=host.docker.internal:host-gateway --env-file Agent-001/agent1/.env -v agent1-var:/app/var -v evaluator-data:/app/evaluator/data kqml-agent1</pre>
+      <p><code>--add-host</code> makes <code>host.docker.internal</code> work on Linux too; Docker Desktop already has it. <code>--init</code> cleans up the evaluator process that Agent-001 starts.</p>
+      <p>Check that both are running. They become <b>healthy</b> after about 30 seconds:</p>
+<pre class="cmd">docker ps
+docker logs agent1 --tail 20
+docker logs agent2 --tail 20</pre>
+      <p>Then open <a href="http://localhost:8000/health">http://localhost:8000/health</a> and <a href="http://localhost:8001/health">http://localhost:8001/health</a> in a browser. A database or password error in the logs means <code>DB_PASS</code> doesn't match the database's <code>.env</code>, or the database containers aren't running.</p>
+      <figure class="shot">
+        <img src="assets/screens/docker-desktop-containers.png" width="1514" height="198" loading="lazy" alt="Docker Desktop container list with four running entries: agent1 from image kqml-agent1 on port 8000, agent2 from image kqml-agent2 on port 8001, and the compose projects dockerize-postgresql-db1 and dockerize-postgresql-db2.">
+        <figcaption>In Docker Desktop: <code>agent1</code> (8000), <code>agent2</code> (8001) and the two database projects, all running.</figcaption>
+      </figure>
+
+      <h3>Create a login</h3>
+      <p>The containers start with no accounts. Add the same user, with the same password, to both agents. Each command asks for the password twice:</p>
+<pre class="cmd">docker exec -it agent1 python -m agent1.auth add-user admin --name "Your Name"
+docker exec -it agent2 python -m agent2.auth add-user admin --name "Your Name"</pre>
+      <figure class="shot">
+        <img src="assets/screens/add-user.png" width="1143" height="316" loading="lazy" alt="Terminal output: add-user asks for the password twice and prints added admin in /app/var/users.yaml, once for agent2 and once for agent1.">
+        <figcaption>Each <code>add-user</code> asks for the password twice and confirms <code>added admin in /app/var/users.yaml</code>.</figcaption>
+      </figure>
+    </section>
+
+    <section id="d-workbench">
+      <h2>5 · Start the workbench</h2>
+      <p>The workbench serves the app and forwards <code>/api/agent1</code>, <code>/api/agent2</code> and <code>/api/eval</code> to the containers named <code>agent1</code> and <code>agent2</code>, so it joins the same network.</p>
+<pre class="cmd">docker build -t kqml-workbench ./GeoQuery-Agent-Workbench
+docker run -d --name workbench --network kqml-agents -p 8088:80 -e SITE_ADDRESS=:80 kqml-workbench</pre>
+      <p>Open <a href="http://localhost:8088">http://localhost:8088</a>, log in, and ask:</p>
+      <blockquote>Show the boundary of Bayern</blockquote>
+      <p>Bayern's polygon is empty in Agent-001's database. The answer should show a KQML <code>ask</code> to Agent-002, its <code>tell</code>, and Bayern on the map. You now have five containers running: <code>agent-1-postgres-db</code>, <code>agent-2-postgres-db</code>, <code>agent1</code>, <code>agent2</code> and <code>workbench</code>.</p>
+    </section>
+
+    <section id="d-eval">
+      <h2>6 · Rerun the evaluation</h2>
+      <ol class="steps">
+        <li>In the workbench, open the <b>Evaluation</b> tab and click <b>Start evaluator</b>.</li>
+        <li><b>Step 1:</b> tick the models to test. Keep the default repeats and turn symmetry on.</li>
+        <li><b>Step 2:</b> click <b>Load test set</b>. These are the 100 thesis questions, t001–t100, with their expected categories and extractions.</li>
+        <li><b>Step 3:</b> check the estimated cost and time, then click <b>Start</b>. A run carries on if you close the page.</li>
+        <li>When it has finished, confirm each distinct answer (✓ or ✗) under <b>Confirm the answers</b>, then download the CSVs (one file per model).</li>
+      </ol>
+      <p>Compare your files with the published ones in <a href="https://github.com/ishancoderr/kqml-geo-evaluation">kqml-geo-evaluation</a>: <code>data/evaluation_per_model_runs-14</code> holds Qwen3-8B with and without QLoRA, and <code>data/evaluation_per_model_runs-18</code> holds GPT-4o mini and Claude Haiku 5.5. Language models are not fully deterministic, so expect small differences in answers, tokens and times, but the same overall picture.</p>
+      <p>The results are kept in the <code>evaluator-data</code> volume. To copy the database out:</p>
+<pre class="cmd">docker cp agent1:/app/evaluator/data/evaluation.sqlite ./evaluation.sqlite</pre>
+
+    </section>
+
+    <section id="d-qwen">
+      <h2>Serve Qwen3-8B (optional)</h2>
+      <p>GPT-4o mini and Claude Haiku 5.5 only need an API key. The two Qwen3-8B models run on a GPU server you control, with <a href="https://github.com/ishancoderr/openweight-llm">openweight-llm</a>. <b>Any Linux server with a suitable NVIDIA GPU works</b>: your own server, a university or lab machine, or a cloud server. The thesis ran it on an AWS EC2 g4dn.xlarge because no local NVIDIA GPU was available, so the AWS steps are given too. If your own computer has a suitable NVIDIA GPU, you don't need AWS at all: see <a href="#d-qwen-local">Or run it on your own computer</a>.</p>
+
+      <h3>How it works</h3>
+      <ul>
+        <li>One Docker container runs on a server with one NVIDIA GPU. For the thesis this was an AWS EC2 <b>g4dn.xlarge</b> with one NVIDIA T4 (16 GB).</li>
+        <li>It loads Qwen3-8B as a 4-bit file (<code>Qwen3-8B-Q4_K_M.gguf</code>) with llama.cpp <b>twice</b>: once plain, and once with the QLoRA adapter from <a href="https://github.com/ishancoderr/kqml-geo-qwen3-qlora">kqml-geo-qwen3-qlora</a>. Both fit on the GPU at the same time (about 12 GB).</li>
+        <li>Each model is one HTTP endpoint. The agents send their prompts there, with the key in an <code>X-API-Key</code> header.</li>
+        <li>The prompt is built exactly as in training (Qwen3 chat template, thinking turned off), and answers are generated without randomness (temperature 0).</li>
+      </ul>
+      <table>
+        <tr><th>Model in the workbench</th><th>Endpoint on the server</th></tr>
+        <tr><td>Qwen3-8B (base)</td><td><code>POST /openWeightllm/qwen8B</code></td></tr>
+        <tr><td>Qwen3-8B + QLoRA (fine-tuned)</td><td><code>POST /openWeightllm/qwen8B/lora-finetune</code></td></tr>
+        <tr><td>Health check, no key</td><td><code>GET /health</code></td></tr>
+      </table>
+
+      <h3>1 · Get a GPU server</h3>
+      <p><b>Your own server</b> needs:</p>
+      <ul>
+        <li>An <b>NVIDIA GPU with about 13 GB of memory or more</b>, because both models are loaded at once (about 12 GB). 16 GB is safest; a T4, L4, A10, RTX 4090 or larger works. With less memory, see the tips under <a href="#d-qwen-local">Or run it on your own computer</a>.</li>
+        <li><b>Ubuntu</b> 22.04 or 24.04 with the <b>NVIDIA driver installed</b>, so <code>nvidia-smi</code> shows the GPU. <code>setup_ec2.sh</code> uses apt, so on another Linux, install Docker, the Compose plugin and the NVIDIA Container Toolkit yourself.</li>
+        <li>About <b>25 GB of free disk</b>, and port 80 (or the port you choose) reachable from wherever the agents run.</li>
+      </ul>
+      <details>
+        <summary><b>Or use AWS, as in the thesis</b></summary>
+        <ol class="steps">
+          <li>Switch the AWS console to <b>Europe (Frankfurt) eu-central-1</b>.</li>
+          <li>New accounts can't start GPU machines. Go to <b>Service Quotas → Amazon EC2 → "Running On-Demand G and VT instances"</b> and request <b>4</b> (a g4dn.xlarge has 4 vCPUs). Approval takes minutes to a couple of days.</li>
+          <li>Launch an instance:
+            <table>
+              <tr><td>Instance type</td><td>g4dn.xlarge</td></tr>
+              <tr><td>Image (AMI)</td><td>Deep Learning Base AMI with Single CUDA (Ubuntu 24.04). It already has the NVIDIA driver.</td></tr>
+              <tr><td>Storage</td><td>80 GB gp3. The 35 GB default is too small.</td></tr>
+              <tr><td>Key pair</td><td>Create one and keep the <code>.pem</code> file.</td></tr>
+              <tr><td>Security group</td><td>Port 22 (SSH) from <i>My IP</i>. Port 80 (HTTP) from <i>My IP</i>, and from the agents' server if they run on AWS.</td></tr>
+            </table></li>
+          <li>Read the cost note at the end of this section before you start.</li>
+        </ol>
+      </details>
+
+      <h3>2 · Install and start the server</h3>
+      <p>The steps from here are the same for your own server and for AWS. Connect to the server (on AWS: <code>ssh -i key.pem ubuntu@YOUR_SERVER_IP</code>), then get the code. <code>setup_ec2.sh</code> works on any Ubuntu server with the NVIDIA driver, despite its name: it installs Git LFS, Docker and the NVIDIA Container Toolkit only if they are missing, then checks that a container can see the GPU. Log out and in again afterwards:</p>
+<pre class="cmd">git clone https://github.com/ishancoderr/openweight-llm.git
+cd openweight-llm
+chmod +x setup_ec2.sh prepare_model.sh
+./setup_ec2.sh
+exit</pre>
+      <p>Connect again, then download the model and start it:</p>
+<pre class="cmd">cd openweight-llm
+ls -lh adapter/adapter_model.safetensors
+./prepare_model.sh
+cp .env.example .env
+sed -i "s/^API_KEY=.*/API_KEY=$(openssl rand -hex 32)/" .env
+grep API_KEY .env
+docker compose up -d --build
+docker compose logs -f</pre>
+      <ul>
+        <li><code>ls</code> must show about <b>167M</b>. A tiny file means Git LFS didn't download the adapter.</li>
+        <li><code>prepare_model.sh</code> downloads the 4-bit Qwen3-8B file (about 5 GB) and converts the adapter into <code>models/adapter.gguf</code>.</li>
+        <li>The <code>sed</code> line sets a long random API key. <code>grep</code> shows it: keep it for the agents.</li>
+        <li>The <code>Dockerfile</code> compiles llama.cpp for the T4 (<code>CMAKE_CUDA_ARCHITECTURES=75</code>). Other GPUs can run it too; for best speed, set your card's number first (for example 86 for A10 or RTX 30-series, 89 for L4 or RTX 40-series).</li>
+        <li>The first build compiles llama.cpp and takes 10–20 minutes. When the log says <i>Application startup complete</i>, press Ctrl+C. <code>docker compose ps</code> should then show <b>healthy</b>.</li>
+      </ul>
+
+      <h3>3 · Check it</h3>
+      <p>From your computer, open <code>http://YOUR_SERVER_IP/health</code>. It should list both models: <code>{"status": "ok", "models_loaded": ["qwen8B", "lora-finetune"]}</code>. For a fuller test, clone <a href="https://github.com/ishancoderr/openweight-llm">openweight-llm</a> and <a href="https://github.com/ishancoderr/kqml-geo-qwen3-qlora">kqml-geo-qwen3-qlora</a> next to each other on your computer, and in <code>openweight-llm</code> run:</p>
+<pre class="cmd">python check_deployment.py --host http://YOUR_SERVER_IP --api-key YOUR_API_KEY</pre>
+      <p>It checks the key, then asks both models a few validation questions. If both models always give the same answer, the adapter is not active.</p>
+
+      <h3>4 · Connect the agents</h3>
+      <p>Add these two lines to <b>both</b> agents' <code>.env</code> files, then recreate the agent containers (see <a href="#d-ops">Day to day</a>):</p>
+<pre class="cmd">QWEN_HOST=http://YOUR_SERVER_IP
+QWEN_API_KEY=YOUR_API_KEY</pre>
+      <p>"Qwen3-8B (base)" and "Qwen3-8B + QLoRA (fine-tuned)" now appear in the workbench's model list. Use an address of the server that the agents can reach. On AWS, the <b>public</b> IP changes every time the instance is stopped and started, so update <code>QWEN_HOST</code> then. If the agents also run on EC2 in the same region, use the <b>private</b> IP instead, which stays the same.</p>
+
+      <h3 id="d-qwen-local">Or run it on your own computer</h3>
+      <div class="note red">
+        <p><b>Note:</b> for the thesis tests, openweight-llm was deployed on an <b>AWS server</b> (EC2 g4dn.xlarge), because no local NVIDIA GPU was available. If you want to run it <b>locally</b> instead, on your own computer with an NVIDIA GPU, this is the method: follow the steps below.</p>
+      </div>
+      <p>The same Docker setup also runs on your own computer, with no AWS needed, if it has a suitable GPU.</p>
+      <table>
+        <tr><th>Item</th><th>What you need</th></tr>
+        <tr><td>GPU</td><td>An <b>NVIDIA</b> GPU with about <b>13 GB of memory or more</b>, because both models are loaded at once (about 12 GB). A 16 GB card is safest. It doesn't work without an NVIDIA GPU, including on Macs: the image is a CUDA build and the compose file reserves an NVIDIA GPU.</td></tr>
+        <tr><td>Windows</td><td>A current NVIDIA driver and Docker Desktop with the WSL 2 backend, which passes the GPU into containers. Run the commands below in a WSL Ubuntu terminal, because <code>prepare_model.sh</code> is a bash script.</td></tr>
+        <tr><td>Linux</td><td>The NVIDIA driver, Docker with the Compose plugin, and the NVIDIA Container Toolkit.</td></tr>
+        <tr><td>Disk</td><td>About 25 GB free for the CUDA image, the build and the model files.</td></tr>
+      </table>
+      <p>First check that Docker can see your GPU. This should print a table with your GPU's name:</p>
+<pre class="cmd">docker run --rm --gpus all nvidia/cuda:12.4.1-base-ubuntu22.04 nvidia-smi</pre>
+      <p>Then get the code with Git LFS, so the 167 MB adapter is downloaded, prepare the models and start the server. If you already cloned openweight-llm in <a href="#d-code">step 1</a>, skip the first two lines and start at <code>cd openweight-llm</code>:</p>
+<pre class="cmd">git lfs install
+git clone https://github.com/ishancoderr/openweight-llm.git
+cd openweight-llm
+ls -lh adapter/adapter_model.safetensors
+./prepare_model.sh
+cp .env.example .env
+sed -i "s/^API_KEY=.*/API_KEY=$(openssl rand -hex 32)/" .env
+grep API_KEY .env
+docker compose up -d --build
+docker compose logs -f</pre>
+      <ul>
+        <li><b>Port:</b> the compose file publishes the server on port <b>80</b>. If port 80 is in use on your computer, change <code>"80:8000"</code> to <code>"8090:8000"</code> in <code>docker-compose.yml</code>, and use 8090 below instead of 80.</li>
+        <li><b>Your GPU model:</b> the <code>Dockerfile</code> compiles llama.cpp for the T4 (<code>CMAKE_CUDA_ARCHITECTURES=75</code>). Newer cards can still run it, but the first start is slower. For best speed, set your card's number before building, for example 86 for an RTX 30-series or 89 for an RTX 40-series.</li>
+        <li><b>Less GPU memory:</b> lower <code>CTX_SIZE</code> in <code>.env</code> to 2048. If that isn't enough, set <code>GPU_LAYERS</code> to fewer than 36, so part of each model runs on the CPU. This works, but answers are much slower.</li>
+      </ul>
+      <h4 id="d-qwen-connect">Connect the agent containers to it</h4>
+      <p>First check that the server answers on your computer: open <a href="http://localhost/health">http://localhost/health</a> (or <code>http://localhost:8090/health</code>). It should list <code>"qwen8B"</code> and <code>"lora-finetune"</code>.</p>
+      <p>The agents run in their own containers, where <code>localhost</code> means the agent container itself, not your computer. So <code>QWEN_HOST=http://localhost</code> does <b>not</b> work. Pick one of these two ways:</p>
+
+      <p><b>Way A (simplest): through your computer.</b> The agents were started with <code>--add-host=host.docker.internal:host-gateway</code>, so they reach your computer as <code>host.docker.internal</code>, just like the databases. Add to <b>both</b> agents' <code>.env</code> files:</p>
+<pre class="cmd">QWEN_HOST=http://host.docker.internal
+QWEN_API_KEY=YOUR_API_KEY</pre>
+      <p>Write the port only if you changed it, for example <code>QWEN_HOST=http://host.docker.internal:8090</code>.</p>
+
+      <p><b>Way B: on the agents' Docker network.</b> Join the model server to <code>kqml-agents</code>, so the agents reach it by its container name:</p>
+<pre class="cmd">docker network connect kqml-agents openweight-llm</pre>
+      <p>Then use the container name and the port <b>inside</b> the container, which is always 8000, whatever port you published:</p>
+<pre class="cmd">QWEN_HOST=http://openweight-llm:8000
+QWEN_API_KEY=YOUR_API_KEY</pre>
+      <p>A later <code>docker compose up</code> that recreates the server drops this connection, so run <code>docker network connect</code> again after it. Way A doesn't have this problem.</p>
+
+      <p><b>Then, for either way:</b></p>
+      <ol class="steps">
+        <li><code>QWEN_API_KEY</code> must be the <code>API_KEY</code> from openweight-llm's <code>.env</code> (<code>grep API_KEY .env</code> in that folder).</li>
+        <li>Recreate both agents so they read the new settings. <code>docker restart</code> keeps the old ones:
+<pre class="cmd">docker rm -f agent1 agent2</pre>
+          then run the two <code>docker run</code> commands from <a href="#d-agents">step 4</a> again, Agent-002 first.</li>
+        <li>Check that an agent can reach the server. Way A:
+<pre class="cmd">docker exec agent1 python -c "import urllib.request; print(urllib.request.urlopen('http://host.docker.internal/health').read())"</pre>
+          For Way B use <code>http://openweight-llm:8000/health</code>, and with port 8090 add <code>:8090</code>. It should print the same <code>"status": "ok"</code> line.</li>
+        <li>Reload the workbench. "Qwen3-8B (base)" and "Qwen3-8B + QLoRA (fine-tuned)" now appear in the model list. Pick one and ask a question.</li>
+      </ol>
+      <p>If the check fails: on Linux, make sure the agents were started with the <code>--add-host</code> option (Way A). If the server answers but every query fails, the API key doesn't match. A Qwen question can take a while: each model answers one request at a time, and the agents wait up to 300 seconds. To stop the server, run <code>docker compose down</code> in the <code>openweight-llm</code> folder.</p>
+
+      <div class="note warn">
+        <p><b>Cost on AWS.</b> A running g4dn.xlarge costs about <b>$0.53 an hour</b> in Frankfurt, about $380 a month if left on. <b>Stop the instance when you're not testing.</b> A stopped instance only costs its disk, about $7.60 a month. Setting a budget alert in AWS Billing is a good idea.</p>
+      </div>
+      <div class="note">
+        <p><b>Good to know.</b> Each model answers one request at a time, so requests queue. The agents wait up to 300 seconds. The adapter was trained on a 4-bit NF4 version of Qwen3-8B, but the server runs llama.cpp's 4-bit Q4_K_M version, so server scores can differ slightly from the notebook scores. The API key travels over plain HTTP, so keep port 80 limited to your own IP addresses.</p>
+      </div>
+    </section>
+
+    <section id="d-finetune">
+      <h2>Fine-tune Qwen3-8B (optional)</h2>
+      <p>The QLoRA adapter used by the "Qwen3-8B + QLoRA" model was made with three notebooks in <a href="https://github.com/ishancoderr/kqml-geo-qwen3-qlora">kqml-geo-qwen3-qlora</a>. They test the plain model, train the adapter, and test the trained model on the same examples, so the two can be compared. Each runs in Google Colab on a free T4 GPU. Run them <b>in order</b>, each in its own Colab session.</p>
+      <table>
+        <tr><th>#</th><th>Notebook</th><th>What it does</th><th>Saves to Google Drive</th><th>Open</th></tr>
+        <tr><td><b>01</b></td><td><code>01_eval_base_model.ipynb</code></td><td>Tests the plain Qwen3-8B, without fine-tuning, on the validation examples. Nothing is trained.</td><td><code>eval_base.jsonl</code></td><td><a href="https://colab.research.google.com/github/ishancoderr/kqml-geo-qwen3-qlora/blob/main/notebooks/01_eval_base_model.ipynb">Open in Colab</a> · <a href="https://github.com/ishancoderr/kqml-geo-qwen3-qlora/blob/main/notebooks/01_eval_base_model.ipynb">GitHub</a></td></tr>
+        <tr><td><b>02</b></td><td><code>02_train_qlora.ipynb</code></td><td>Trains a small QLoRA adapter (4-bit base model + LoRA) on the training examples.</td><td><code>adapters/qwen3-8b-&lt;version&gt;/</code></td><td><a href="https://colab.research.google.com/github/ishancoderr/kqml-geo-qwen3-qlora/blob/main/notebooks/02_train_qlora.ipynb">Open in Colab</a> · <a href="https://github.com/ishancoderr/kqml-geo-qwen3-qlora/blob/main/notebooks/02_train_qlora.ipynb">GitHub</a></td></tr>
+        <tr><td><b>03</b></td><td><code>03_eval_finetuned_model.ipynb</code></td><td>Loads Qwen3-8B with the adapter from 02, tests it on the same examples with the same scoring, and compares it with 01.</td><td>the fine-tuned results and the comparison</td><td><a href="https://colab.research.google.com/github/ishancoderr/kqml-geo-qwen3-qlora/blob/main/notebooks/03_eval_finetuned_model.ipynb">Open in Colab</a> · <a href="https://github.com/ishancoderr/kqml-geo-qwen3-qlora/blob/main/notebooks/03_eval_finetuned_model.ipynb">GitHub</a></td></tr>
+      </table>
+      <h3>Before you run them</h3>
+      <ol class="steps">
+        <li>In Colab, choose <b>Runtime → Change runtime type → T4 GPU</b>.</li>
+        <li>Allow access to Google Drive when asked. All three notebooks keep their files in <code>MyDrive/kqml_finetune/</code>, which is how 03 finds the results of 01 and the adapter from 02.</li>
+        <li>Use the <b>same <code>DATA_VERSION</code></b> in all three notebooks.</li>
+        <li>Run the steps from top to bottom.</li>
+      </ol>
+      <div class="note"><p><b>If Colab disconnects</b>, start a new session and run every step again. Nothing is lost: 01 and 03 keep the answers already saved and carry on after the last one. 02 continues training from the last saved epoch in <code>checkpoints/</code>, so you lose at most the epoch that was running.</p></div>
+      <p>To serve the adapter to the agents, use <a href="https://github.com/ishancoderr/openweight-llm">openweight-llm</a> (see <a href="#d-qwen">Serve Qwen3-8B</a> above).</p>
+    </section>
+
+    <section id="d-regen">
+      <h2>Regenerate the data from the source (optional)</h2>
+      <p>The data SQL in the database repositories was generated by <a href="https://github.com/ishancoderr/germany-demographics-births-marriages">germany-demographics-births-marriages</a>, at commit <code>257c186</code>. It builds the data from the official Destatis tables, splits it between the two agents with a fixed seed, and writes the two SQL files. To check that you get the same files, you need Python 3.10 or newer:</p>
+<pre class="cmd">git clone https://github.com/ishancoderr/germany-demographics-births-marriages.git
+cd germany-demographics-births-marriages
+python -m venv venv</pre>
+      <p>Activate the environment (<code>venv\Scripts\activate</code> on Windows, <code>source venv/bin/activate</code> on macOS and Linux), then run:</p>
+<pre class="cmd">pip install -r requirements.txt
+python build_combined.py
+python split_dataset_agents.py
+python build_agent1_and_agent2_sql.py
+git diff --no-index --ignore-cr-at-eol --stat agent1_postgis_db.sql ../Dockerize-PostgreSQL-DB1/init/20_agent1_data.sql
+git diff --no-index --ignore-cr-at-eol --stat agent2_postgis_db.sql ../Dockerize-PostgreSQL-DB2/init/20_agent2_data.sql
+cd ..</pre>
+      <p>No output from <code>git diff</code> means the regenerated files are identical to the ones the databases load. This repository creates the demographic split between the agents and every demographic gap. Agent-001's geometry gaps are added afterwards, by <code>30_agent1_geometry_gaps.sql</code> in DB1. That script lists every changed row by id and name, and it stops with an error unless the result has exactly 3 empty polygons, 1,338 cities and 450 empty points.</p>
+    </section>
+
+    <section id="d-ops">
+      <h2>Day to day</h2>
+      <table>
+        <tr><th>To</th><th>Run</th></tr>
+        <tr><td>Stop everything (data kept)</td><td><code>docker stop workbench agent1 agent2 agent-1-postgres-db agent-2-postgres-db</code></td></tr>
+        <tr><td>Start again</td><td><code>docker start agent-1-postgres-db agent-2-postgres-db agent2 agent1 workbench</code></td></tr>
+        <tr><td>Follow an agent's log</td><td><code>docker logs -f agent1</code> (Ctrl+C stops following, not the agent)</td></tr>
+        <tr><td>Apply a changed agent <code>.env</code></td><td><code>docker rm -f agent1</code>, then the <code>docker run … agent1</code> command from step 4 again. <code>docker restart</code> keeps the old settings.</td></tr>
+        <tr><td>Apply new agent code</td><td><code>git -C Agent-001 pull</code>, <code>docker build -t kqml-agent1 ./Agent-001</code>, <code>docker rm -f agent1</code>, then the <code>docker run</code> command again</td></tr>
+        <tr><td>Reload a database from its SQL</td><td>In its repository: <code>docker compose down -v</code>, then <code>docker compose up -d --build</code></td></tr>
+        <tr><td>Look into a database</td><td><code>docker exec -it agent-1-postgres-db psql -U postgres -d agent_1_db</code></td></tr>
+        <tr><td>Manage logins</td><td><code>docker exec -it agent1 python -m agent1.auth list-users</code> (or <code>add-user</code>, <code>remove-user</code>)</td></tr>
+        <tr><td>Remove everything</td><td><code>docker rm -f workbench agent1 agent2</code>, <code>docker volume rm agent1-var agent2-var evaluator-data</code>, and <code>docker compose down -v</code> in each database repository</td></tr>
+      </table>
+    </section>
+
+    <section id="d-trouble">
+      <h2>Troubleshooting</h2>
+      <table>
+        <tr><th>Symptom</th><th>Cause and fix</th></tr>
+        <tr><td><i>Parse error: Connection error.</i> on every query</td><td>The model's API key is wrong or has a space at the end of its line in <code>.env</code>. Fix the line, then recreate the agent (<code>docker rm -f</code> and <code>docker run</code>).</td></tr>
+        <tr><td>Agent log: connection refused or password failed for user postgres</td><td>The database container isn't running, or <code>DB_HOST</code>, <code>DB_PORT</code> or <code>DB_PASS</code> is wrong. Check them with <code>docker ps</code> and the table in step 3.</td></tr>
+        <tr><td>DB1 check gives <code>16 | 1 | 1782 | 6 | 330</code></td><td>The volume holds an older version of the gaps. Run <code>docker compose down -v</code>, then <code>docker compose up -d --build</code>.</td></tr>
+        <tr><td>Agent-001 never asks Agent-002, or the ask is rejected</td><td><code>PEER_AGENTS</code> must use the container names (<code>agent1</code>, <code>agent2</code>), both agents must be on <code>kqml-agents</code>, and <code>AGENT_SHARED_KEY</code> must be identical in both files.</td></tr>
+        <tr><td>Login page loads but logging in fails</td><td>Set <code>COOKIE_SECURE=false</code> in both agents' <code>.env</code> on plain http, and add the user on both agents.</td></tr>
+        <tr><td><i>port is already allocated</i></td><td>Something else uses 5434, 5435, 8000, 8001 or 8088. Stop it, or change the number on the left of <code>-p</code> (or <code>DB_PORT</code> in a database's <code>.env</code>, and then also in the agent's <code>.env</code>).</td></tr>
+        <tr><td>A model is missing from the list</td><td>Its API key, or <code>QWEN_HOST</code>, isn't set in that agent's <code>.env</code>.</td></tr>
+        <tr><td>Evaluation tab can't reach the evaluator</td><td>Click <b>Start evaluator</b>. It stops whenever <code>agent1</code> is recreated. Also check that Agent-001's <code>.env</code> has the three <code>EVALUATOR_HOST</code> / <code>AGENT*_URL</code> lines.</td></tr>
+      </table>
+    </section>
+  </div>
   </main>
 
   <footer class="wrap">
     <p>GeoKQML · Master's thesis project · <a href="https://github.com/ishancoderr/GeoKQML">Source on GitHub</a> · MIT License</p>
   </footer>
+
+  <script>
+    // Two tabs. Without JavaScript both panels simply show one after the other.
+    (function () {
+      var panels = { intro: document.getElementById('intro'), deploy: document.getElementById('deploy') };
+      var tabs = { intro: document.getElementById('tab-intro'), deploy: document.getElementById('tab-deploy') };
+
+      function panelFor(hash) {
+        var id = (hash || '').replace('#', '');
+        if (panels[id]) return id;
+        var el = id && document.getElementById(id);
+        if (el && panels.deploy.contains(el)) return 'deploy';
+        return 'intro';
+      }
+      function show(hash) {
+        var active = panelFor(hash);
+        Object.keys(panels).forEach(function (k) {
+          panels[k].hidden = k !== active;
+          tabs[k].setAttribute('aria-selected', k === active ? 'true' : 'false');
+        });
+        var id = (hash || '').replace('#', '');
+        var target = id && !panels[id] && document.getElementById(id);
+        if (target) target.scrollIntoView();
+        else if (hash && panels[id]) window.scrollTo(0, document.querySelector('.tabs').offsetTop);
+      }
+      window.addEventListener('hashchange', function () { show(location.hash); });
+      show(location.hash);
+
+      // A copy button on every command block.
+      document.querySelectorAll('pre.cmd').forEach(function (pre) {
+        var b = document.createElement('button');
+        b.type = 'button'; b.className = 'copy'; b.textContent = 'Copy';
+        b.addEventListener('click', function () {
+          navigator.clipboard.writeText(pre.firstChild.textContent.trim()).then(function () {
+            b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy'; }, 1500);
+          });
+        });
+        pre.appendChild(b);
+      });
+    })();
+  </script>
 </body>
 </html>
